@@ -117,6 +117,11 @@
     <div class="pill"><span class="dot" id="lampDot"></span><span id="lampText">Kontrolllampe –</span></div>
   </section>
 
+  <section class="tile" style="display:flex;align-items:center;justify-content:space-between">
+    <div><div class="k">Temperatur Kabine</div><div class="disp" style="font-size:40px;font-weight:700;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums" id="temp">–</div></div>
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--ember)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>
+  </section>
+
   <section class="grid">
     <div class="tile"><div class="k">Ein seit</div><div class="big disp" id="since">–</div></div>
     <div class="tile"><div class="k">Laufzeit</div><div class="big disp" id="runtime">–</div></div>
@@ -328,6 +333,7 @@
     $('since').textContent = on ? fmtClock(state.since) : '–';
     $('runtime').textContent = on ? fmtDur(ran) : '–';
     $('lastPulse').textContent = fmtClock(state.lastPulse);
+    $('temp').textContent = typeof state.temp === 'number' ? state.temp.toFixed(1).replace('.', ',') + ' °C' : (state.fw && state.fw >= '2.8' ? 'kein Fühler' : '–');
 
     // Lichtsensor-Punkt: unter Schwelle rot, darüber grün
     const thr = state.thr ?? 250;
