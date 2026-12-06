@@ -40,6 +40,9 @@
   .switch:active:not(:disabled){transform:scale(.98)}
   .switch .ic-on{display:none}.switch.is-on .ic-on{display:block}.switch.is-on .ic-off{display:none}
   .ring{position:absolute;inset:-9px;pointer-events:none}
+  .swled{width:16px;height:16px;border-radius:50%;background:#5A4F46;border:2px solid rgba(0,0,0,.35);margin-top:8px;transition:background .3s,box-shadow .3s}
+  .swled.on{background:#3FD06A;box-shadow:0 0 10px #3FD06A}
+  .swled.off{background:#F2442E;box-shadow:0 0 10px #F2442E}
   .ring circle{fill:none;stroke:#FFB083;stroke-width:5;stroke-linecap:round;stroke-dasharray:760;stroke-dashoffset:760;
     transform:rotate(-90deg);transform-origin:50% 50%}
   .hint{margin:0;font-size:13px;color:var(--muted);text-align:center;min-height:18px}
@@ -108,6 +111,7 @@
       <svg class="ic-off" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>
       <svg class="ic-on" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.7 2.2-4.8.2 1.6 1 2.6 2 3C11 9 11 6 12 3z"/></svg>
       <span class="lbl" id="swText">–</span>
+      <span class="swled" id="swLed" title="Kontrolllampe"></span>
     </button>
     <p class="hint" id="hint">Verbinde …</p>
     <div class="pill"><span class="dot" id="lampDot"></span><span id="lampText">Kontrolllampe –</span></div>
@@ -269,7 +273,7 @@
       const msg = buf.toString();
       if (topic === T('status')) { online = msg === 'online'; render(); return; }
       if (topic === T('event'))  {
-        const bad = /ALARM|Fehler|fehlgeschlagen|abgelehnt|nicht|ungültig/i.test(msg);
+        const bad = /ALARM|Hinweis|Fehler|fehlgeschlagen|abgelehnt|nicht|ungültig/i.test(msg);
         addLog(msg, bad);
         if (/WLAN/.test(msg)) $('wifiStatus').textContent = msg;
         if (/Update/.test(msg)) $('otaStatus').textContent = msg;
@@ -310,12 +314,14 @@
     sw.classList.toggle('is-on', on);
     sw.classList.toggle('pending', pending !== null);
     $('swText').textContent = pending !== null ? '…' : (state ? (on ? 'EIN' : 'AUS') : '–');
-    $('hint').textContent = pending !== null ? (pending ? 'Schalte ein … warte auf Lampe' : 'Schalte aus … warte auf Lampe')
+    $('hint').textContent = pending !== null ? (pending ? 'Schalte ein …' : 'Schalte aus …')
       : !espOk ? 'Schalten erst möglich, wenn der ESP32 online ist'
       : 'Gedrückt halten zum ' + (on ? 'Ausschalten' : 'Einschalten');
 
-    $('lampDot').style.background = state ? (on ? 'var(--ember)' : '#5A4F46') : '#5A4F46';
-    $('lampText').textContent = state ? (on ? 'Kontrolllampe leuchtet' : 'Kontrolllampe aus') : 'Kontrolllampe –';
+    const lamp = state ? (state.lamp ?? state.on) : null;
+    $('swLed').className = 'swled' + (lamp === null ? '' : (lamp ? ' on' : ' off'));
+    $('lampDot').style.background = lamp === null ? '#5A4F46' : (lamp ? 'var(--ok)' : 'var(--bad)');
+    $('lampText').textContent = lamp === null ? 'Kontrolllampe –' : (lamp ? 'Kontrolllampe leuchtet' : 'Kontrolllampe aus');
     if (!state) return;
 
     const now = Date.now() / 1000, ran = on && state.since ? now - state.since : 0;
