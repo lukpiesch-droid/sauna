@@ -227,7 +227,19 @@
   const LIMIT_MIN = 15, LIMIT_MAX = 360, LIMIT_STEP = 15;
   const DEF = {host:'',port:'8084',user:'',pass:'',prefix:'sauna',key:'',otaUrl:''};
 
+  // Zugangsdaten aus dem QR-Code-Link übernehmen (…/sauna/#s=…), danach aus der Adresse entfernen
+  const fromLink = (() => {
+    const m = location.hash.match(/[#&]s=([^&]+)/);
+    if (!m) return null;
+    history.replaceState(null, '', location.pathname + location.search);
+    try {
+      const b = m[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b), bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+      return JSON.parse(new TextDecoder().decode(bytes));
+    } catch(e) { return null; }
+  })();
   let cfg = load();
+  if (fromLink) { ['host','port','user','pass','prefix','key'].forEach(k => { if (fromLink[k] != null) cfg[k] = String(fromLink[k]); }); save(); }
   let client = null, state = null, stateAt = 0, online = null;
   let pending = null, pendingTimer = null, limitDraft = null, limitTimer = null;
 
