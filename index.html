@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14110F">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Sauna</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<style>
+  :root{
+    --bg:#14110F; --card:#1E1A17; --line:#2A2420; --line2:#3A312A; --text:#F3ECE6;
+    --soft:#CFC3B8; --muted:#A3968A; --ember:#FF6B2C; --ok:#3FD06A; --bad:#F2442E; --warn:#F5A623;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif}
+  .wrap{max-width:430px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom));
+    display:flex;flex-direction:column;gap:22px}
+  .disp{font-family:'Space Grotesk',Inter,sans-serif}
+  header{display:flex;align-items:center;justify-content:space-between}
+  h1{margin:0;font-size:32px;font-weight:700;letter-spacing:-.5px}
+  .conn{display:flex;align-items:center;gap:8px;font-size:13px;color:#B5A89C;margin-top:6px}
+  .dot{width:8px;height:8px;border-radius:50%;background:#5A4F46;flex:none}
+  .dot.ok{background:#6BD38A}.dot.warn{background:var(--warn)}.dot.bad{background:var(--bad)}
+  .iconbtn{width:44px;height:44px;border-radius:14px;border:1px solid #2E2722;background:var(--card);color:#D9CEC4;
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+
+  .hero{display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:8px}
+  .switch{position:relative;width:224px;height:224px;border-radius:50%;border:2px solid var(--line2);background:#1C1815;
+    color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;cursor:pointer;
+    user-select:none;-webkit-user-select:none;touch-action:none;transition:background .3s,color .3s,box-shadow .3s,transform .1s;font-family:inherit}
+  .switch .lbl{font-size:54px;font-weight:700;line-height:1}
+  .switch.is-on{border-color:transparent;background:var(--ember);color:#1A0F08;
+    box-shadow:0 0 0 10px rgba(255,107,44,.14),0 0 60px rgba(255,107,44,.35)}
+  .switch.pending{opacity:.7}
+  .switch:disabled{opacity:.4;cursor:not-allowed}
+  .switch:active:not(:disabled){transform:scale(.98)}
+  .switch .ic-on{display:none}.switch.is-on .ic-on{display:block}.switch.is-on .ic-off{display:none}
+  .ring{position:absolute;inset:-9px;pointer-events:none}
+  .ring circle{fill:none;stroke:#FFB083;stroke-width:5;stroke-linecap:round;stroke-dasharray:760;stroke-dashoffset:760;
+    transform:rotate(-90deg);transform-origin:50% 50%}
+  .hint{margin:0;font-size:13px;color:var(--muted);text-align:center;min-height:18px}
+  .pill{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;background:var(--card);border:1px solid #2E2722;
+    font-size:12px;color:var(--soft)}
+
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .tile{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .k{font-size:12px;color:var(--muted)}
+  .big{font-size:26px;font-weight:600;margin-top:4px;font-variant-numeric:tabular-nums}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .row{display:flex;align-items:center;justify-content:space-between}
+  .step{width:52px;height:48px;border-radius:14px;border:1px solid var(--line2);background:#26201C;color:var(--text);font-size:24px;cursor:pointer}
+  .bar{height:6px;border-radius:3px;background:#2E2722;overflow:hidden}
+  .bar b{display:block;height:6px;width:0;background:var(--ember);border-radius:3px;transition:width .5s}
+  .mini{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line)}
+  .mini .v{font-size:16px;font-weight:600;display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+  .ldot{width:12px;height:12px;border-radius:50%;background:#5A4F46;transition:background .3s,box-shadow .3s}
+  .ldot.hi{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+  .ldot.lo{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  .thr{font-size:11px;font-weight:400;color:var(--muted)}
+
+  h2{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
+  #log{list-style:none;margin:0;padding:0}
+  #log li{display:flex;gap:12px;font-size:14px;padding:9px 0;border-bottom:1px solid #241F1B}
+  #log li span{color:var(--muted);min-width:42px;font-variant-numeric:tabular-nums}
+  #log li.warn{color:#FF8A7A}
+
+  /* Einstellungen */
+  .sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;z-index:10}
+  .sheet.open{display:block}
+  .sheet h1{font-size:26px}
+  label{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--soft)}
+  input{height:46px;padding:0 12px;border-radius:12px;border:1px solid var(--line2);background:var(--bg);color:var(--text);font-size:16px;font-family:inherit;width:100%}
+  .btn{height:52px;border-radius:16px;border:0;background:var(--ember);color:#1A0F08;font-size:16px;font-weight:600;font-family:inherit;cursor:pointer;width:100%}
+  .btn.ghost{background:transparent;border:1px solid var(--line2);color:var(--soft);font-weight:400;height:48px}
+  .btn.out{background:transparent;border:1px solid var(--line2);color:var(--text);font-weight:500;height:46px;font-size:15px;
+    display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+  .note{display:flex;gap:10px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);font-size:13px;line-height:1.45;color:#B5A89C}
+  .small{font-size:12px;color:var(--muted);line-height:1.4}
+  .nets{display:flex;flex-direction:column;gap:6px}
+  .net{display:flex;align-items:center;justify-content:space-between;gap:10px;height:44px;padding:0 12px;border-radius:12px;
+    border:1px solid var(--line2);background:var(--bg);color:var(--text);font-size:15px;font-family:inherit;cursor:pointer;text-align:left}
+  .net span:last-child{color:var(--muted);font-size:12px;white-space:nowrap}
+  .pw{position:relative}.pw input{padding-right:52px}
+  .pw button{position:absolute;right:4px;bottom:4px;width:44px;height:38px;border:0;background:transparent;color:var(--muted);cursor:pointer}
+  .btn.danger{background:#F5A623;color:#1A0F08}
+  .status{font-size:13px;color:var(--soft);min-height:18px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <div>
+      <h1 class="disp">Sauna</h1>
+      <div class="conn"><span id="dot" class="dot"></span><span id="conn">Nicht verbunden</span></div>
+    </div>
+    <button class="iconbtn" id="openSettings" aria-label="Einstellungen">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8 1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <section class="hero">
+    <button id="switch" class="switch disp" disabled aria-label="Sauna schalten">
+      <svg class="ring" viewBox="0 0 242 242" aria-hidden="true"><circle id="ringC" cx="121" cy="121" r="119"/></svg>
+      <svg class="ic-off" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M6.4 6.4a8 8 0 1 0 11.2 0"/></svg>
+      <svg class="ic-on" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.7 2.2-4.8.2 1.6 1 2.6 2 3C11 9 11 6 12 3z"/></svg>
+      <span class="lbl" id="swText">–</span>
+    </button>
+    <p class="hint" id="hint">Verbinde …</p>
+    <div class="pill"><span class="dot" id="lampDot"></span><span id="lampText">Kontrolllampe –</span></div>
+  </section>
+
+  <section class="grid">
+    <div class="tile"><div class="k">Ein seit</div><div class="big disp" id="since">–</div></div>
+    <div class="tile"><div class="k">Laufzeit</div><div class="big disp" id="runtime">–</div></div>
+  </section>
+
+  <section class="card">
+    <div class="row" style="align-items:baseline">
+      <span style="font-size:14px;font-weight:600">Auto-Aus</span>
+      <span class="k" id="offAt">nach dem Einschalten</span>
+    </div>
+    <div class="row">
+      <button class="step" id="minus" aria-label="15 Minuten weniger">−</button>
+      <div style="text-align:center">
+        <div class="disp" style="font-size:34px;font-weight:700;line-height:1" id="limit">–</div>
+        <div class="k" style="margin-top:4px">Minuten</div>
+      </div>
+      <button class="step" id="plus" aria-label="15 Minuten mehr">+</button>
+    </div>
+    <div class="bar"><b id="limitBar"></b></div>
+  </section>
+
+  <section class="grid">
+    <div class="mini"><span class="k">Letzter Impuls</span><span class="v" id="lastPulse">–</span></div>
+    <div class="mini"><span class="k">Lichtsensor</span>
+      <span class="v"><span class="ldot" id="ldrDot"></span><span id="ldr">–</span><span class="thr" id="thr"></span></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Ereignisse</h2>
+    <ul id="log"></ul>
+  </section>
+</main>
+
+<!-- Einstellungen -->
+<div class="sheet" id="sheet" role="dialog" aria-label="Einstellungen">
+  <div class="wrap">
+    <header style="justify-content:flex-start;gap:12px">
+      <button class="iconbtn" id="sBack" aria-label="Zurück">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 class="disp">Einstellungen</h1>
+    </header>
+
+    <section class="card" style="gap:14px">
+      <h2>Broker (EMQX)</h2>
+      <label>Adresse<input id="sHost" placeholder="xxxxxxxx.ala.eu-central-1.emqxsl.com" autocomplete="off" autocapitalize="off"></label>
+      <div class="grid">
+        <label>Port<input id="sPort" inputmode="numeric" placeholder="8084"></label>
+        <label>Topic-Präfix<input id="sPrefix" placeholder="sauna" autocapitalize="off"></label>
+      </div>
+      <label>Benutzername<input id="sUser" autocomplete="username" autocapitalize="off"></label>
+      <label>Passwort<input id="sPass" type="password" autocomplete="current-password"></label>
+    </section>
+
+    <section class="card" style="gap:14px">
+      <h2>Sauna-ESP32</h2>
+      <label>Lichtsensor-Schwelle (0–4000)<input id="sThr" inputmode="numeric" placeholder="250"></label>
+      <div class="small">Darunter: roter Punkt, darüber: grüner Punkt. Der ESP32 nutzt den Wert auch, um EIN/AUS zu erkennen.</div>
+      <label>Geräte-Passwort (OTA_PASS im Sketch)
+        <div class="pw"><input id="sKey" type="password" autocomplete="off"><button type="button" data-eye="sKey" aria-label="Passwort zeigen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+      </label>
+      <div class="small">Nötig für WLAN-Wechsel und Fern-Update. Bleibt nur auf diesem Gerät.</div>
+    </section>
+
+    <section class="card" style="gap:14px">
+      <h2>WLAN des ESP32</h2>
+      <div class="small" id="wifiNow">Verbunden mit: –</div>
+      <button class="btn out" id="scanBtn" type="button">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5a10 10 0 0 1 14 0"/><path d="M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/><path d="M1.5 9a15 15 0 0 1 21 0"/></svg>
+        Netze in Reichweite suchen
+      </button>
+      <div class="nets" id="nets"></div>
+      <label>WLAN-Name<input id="wSsid" maxlength="32" autocomplete="off" autocapitalize="off"></label>
+      <label>WLAN-Passwort
+        <div class="pw"><input id="wPass" type="password" maxlength="63" autocomplete="off"><button type="button" data-eye="wPass" aria-label="Passwort zeigen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+      </label>
+      <button class="btn danger" id="wifiBtn" type="button">WLAN wechseln</button>
+      <div class="small">Der ESP32 testet das neue WLAN und die Verbindung zum Broker. Klappt etwas nicht, kehrt er nach ca. 1 Minute ins alte WLAN zurück.</div>
+      <div class="status" id="wifiStatus"></div>
+    </section>
+
+    <section class="card" style="gap:14px">
+      <h2>Firmware-Update</h2>
+      <label>Adresse der .bin (von unterwegs)<input id="oUrl" placeholder="https://deinname.github.io/sauna/sauna.bin" autocapitalize="off" autocomplete="off"></label>
+      <button class="btn danger" id="otaBtn" type="button">Fern-Update starten</button>
+      <div class="status" id="otaStatus"></div>
+      <a class="btn out" id="updLink" href="#" target="_blank" rel="noopener">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="M7 9l5-5 5 5"/><path d="M4 20h16"/></svg>
+        Update-Seite im WLAN öffnen
+      </a>
+      <div class="small" id="updInfo">Die Update-Seite geht nur im selben WLAN wie die Sauna.</div>
+    </section>
+
+    <div class="note">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;margin-top:1px"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      <span>Die Zugangsdaten bleiben nur auf diesem Gerät. Die Seite selbst enthält kein Passwort.</span>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <button class="btn" id="sSave">Speichern &amp; verbinden</button>
+      <button class="btn ghost" id="sCancel">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KEY = 'sauna-mqtt-v1';
+  const HOLD_MS = 1000, PENDING_TIMEOUT = 20000, STALE_MS = 90000;
+  const LIMIT_MIN = 15, LIMIT_MAX = 360, LIMIT_STEP = 15;
+  const DEF = {host:'',port:'8084',user:'',pass:'',prefix:'sauna',key:'',otaUrl:''};
+
+  let cfg = load();
+  let client = null, state = null, stateAt = 0, online = null;
+  let pending = null, pendingTimer = null, limitDraft = null, limitTimer = null;
+
+  function load(){ try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ return Object.assign({}, DEF); } }
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e){} }
+  const T = s => (cfg.prefix || 'sauna') + '/' + s;
+
+  // ---------- MQTT ----------
+  function connect(){
+    if (client) { try { client.end(true); } catch(e){} client = null; }
+    if (!cfg.host) { setConn('Bitte Broker einrichten', 'bad'); openSettings(); return; }
+    setConn('Verbinde …', '');
+    client = mqtt.connect(`wss://${cfg.host}:${cfg.port || 8084}/mqtt`, {
+      username: cfg.user, password: cfg.pass,
+      clientId: 'sauna-web-' + Math.random().toString(16).slice(2, 10),
+      reconnectPeriod: 4000, connectTimeout: 10000, clean: true
+    });
+    client.on('connect', () => { client.subscribe([T('state'), T('status'), T('event'), T('wifi/scan')], { qos: 1 }); send('cmd', 'ping', true); render(); });
+    client.on('reconnect', () => setConn('Verbinde neu …', 'warn'));
+    client.on('offline', () => setConn('Keine Verbindung zum Broker', 'bad'));
+    client.on('error', err => {
+      const m = err && err.message ? err.message : String(err);
+      setConn('Fehler: ' + m, 'bad');
+      if (/auth|Not authorized|Bad user/i.test(m)) client.end(true);
+    });
+    client.on('message', (topic, buf) => {
+      const msg = buf.toString();
+      if (topic === T('status')) { online = msg === 'online'; render(); return; }
+      if (topic === T('event'))  {
+        const bad = /ALARM|Fehler|fehlgeschlagen|abgelehnt|nicht|ungültig/i.test(msg);
+        addLog(msg, bad);
+        if (/WLAN/.test(msg)) $('wifiStatus').textContent = msg;
+        if (/Update/.test(msg)) $('otaStatus').textContent = msg;
+        return;
+      }
+      if (topic === T('wifi/scan')) { showNets(msg); return; }
+      if (topic === T('state')) {
+        try { state = JSON.parse(msg); stateAt = Date.now(); } catch(e){ return; }
+        if (pending !== null && state.on === pending) clearPending();
+        if (limitDraft !== null && state.limit === limitDraft) limitDraft = null;
+        render();
+      }
+    });
+  }
+  function send(sub, payload, quiet){
+    if (!client || !client.connected) { if (!quiet) addLog('Nicht verbunden – Befehl nicht gesendet', true); return false; }
+    client.publish(T(sub), String(payload), { qos: 1 });
+    return true;
+  }
+
+  // ---------- Anzeige ----------
+  function setConn(text, cls){ $('conn').textContent = text; $('dot').className = 'dot ' + (cls || ''); }
+  const fmtClock = ep => ep ? new Date(ep * 1000).toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'}) : '–';
+  const fmtDur = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 3600) + ':' + String(Math.floor(s % 3600 / 60)).padStart(2, '0'); };
+
+  function render(){
+    const connected = client && client.connected;
+    const fresh = state && (Date.now() - stateAt < STALE_MS);
+    const espOk = connected && online !== false && fresh;
+    if (connected) {
+      if (online === false) setConn('Sauna-ESP32 offline', 'bad');
+      else if (!fresh) setConn('Warte auf Daten vom ESP32 …', 'warn');
+      else setConn('Online · WLAN ' + state.rssi + ' dBm', 'ok');
+    }
+
+    const sw = $('switch'), on = !!(state && state.on);
+    sw.disabled = !espOk;
+    sw.classList.toggle('is-on', on);
+    sw.classList.toggle('pending', pending !== null);
+    $('swText').textContent = pending !== null ? '…' : (state ? (on ? 'EIN' : 'AUS') : '–');
+    $('hint').textContent = pending !== null ? (pending ? 'Schalte ein … warte auf Lampe' : 'Schalte aus … warte auf Lampe')
+      : !espOk ? 'Schalten erst möglich, wenn der ESP32 online ist'
+      : 'Gedrückt halten zum ' + (on ? 'Ausschalten' : 'Einschalten');
+
+    $('lampDot').style.background = state ? (on ? 'var(--ember)' : '#5A4F46') : '#5A4F46';
+    $('lampText').textContent = state ? (on ? 'Kontrolllampe leuchtet' : 'Kontrolllampe aus') : 'Kontrolllampe –';
+    if (!state) return;
+
+    const now = Date.now() / 1000, ran = on && state.since ? now - state.since : 0;
+    $('since').textContent = on ? fmtClock(state.since) : '–';
+    $('runtime').textContent = on ? fmtDur(ran) : '–';
+    $('lastPulse').textContent = fmtClock(state.lastPulse);
+
+    // Lichtsensor-Punkt: unter Schwelle rot, darüber grün
+    const thr = state.thr ?? 250;
+    $('ldr').textContent = state.ldr ?? '–';
+    $('thr').textContent = '/ ' + thr;
+    $('ldrDot').className = 'ldot ' + (state.ldr > thr ? 'hi' : 'lo');
+
+    const lim = limitDraft ?? state.limit;
+    $('limit').textContent = lim;
+    if (on && state.since) {
+      $('limitBar').style.width = Math.min(100, ran / (lim * 60) * 100) + '%';
+      $('offAt').textContent = 'schaltet um ' + fmtClock(state.since + lim * 60) + ' ab';
+    } else { $('limitBar').style.width = '0'; $('offAt').textContent = 'nach dem Einschalten'; }
+
+    $('wifiNow').textContent = 'Verbunden mit: ' + (state.ssid || '–') + ' · ' + state.rssi + ' dBm · Firmware ' + (state.fw || '?');
+    if (state.ip) {
+      $('updLink').href = 'http://' + state.ip + '/update';
+      $('updInfo').textContent = 'http://' + state.ip + '/update · Firmware ' + (state.fw || '?') + ' · nur im selben WLAN';
+    }
+  }
+
+  function addLog(text, warn){
+    const li = document.createElement('li');
+    if (warn) li.className = 'warn';
+    const t = document.createElement('span');
+    t.textContent = new Date().toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+    li.append(t, document.createTextNode(text));
+    const ul = $('log'); ul.prepend(li);
+    while (ul.children.length > 15) ul.lastChild.remove();
+  }
+
+  // ---------- Gedrückt halten ----------
+  const ring = $('ringC'), sw = $('switch'); let holdStart = 0, holdRaf = 0;
+  function holdBegin(e){
+    e.preventDefault();
+    if (sw.disabled || pending !== null) return;
+    holdStart = performance.now();
+    const step = t => {
+      const p = Math.min(1, (t - holdStart) / HOLD_MS);
+      ring.style.strokeDashoffset = 760 * (1 - p);
+      if (p >= 1) { holdEnd(); fire(); return; }
+      holdRaf = requestAnimationFrame(step);
+    };
+    holdRaf = requestAnimationFrame(step);
+  }
+  function holdEnd(){ cancelAnimationFrame(holdRaf); ring.style.strokeDashoffset = 760; }
+  function fire(){
+    if (!state) return;
+    const target = !state.on;
+    if (!send('cmd', target ? 'on' : 'off')) return;
+    if (navigator.vibrate) navigator.vibrate(40);
+    pending = target;
+    addLog(target ? 'Einschalten gesendet' : 'Ausschalten gesendet');
+    pendingTimer = setTimeout(() => { addLog('Keine Rückmeldung der Lampe – bitte prüfen', true); clearPending(); }, PENDING_TIMEOUT);
+    render();
+  }
+  function clearPending(){ pending = null; clearTimeout(pendingTimer); render(); }
+  sw.addEventListener('pointerdown', holdBegin);
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => sw.addEventListener(ev, holdEnd));
+  sw.addEventListener('contextmenu', e => e.preventDefault());
+
+  // ---------- Auto-Aus ----------
+  function changeLimit(d){
+    if (!state) return;
+    limitDraft = Math.max(LIMIT_MIN, Math.min(LIMIT_MAX, (limitDraft ?? state.limit ?? 180) + d));
+    render();
+    clearTimeout(limitTimer);
+    limitTimer = setTimeout(() => { if (send('set/limit', limitDraft)) addLog('Auto-Aus auf ' + limitDraft + ' min gesetzt'); }, 800);
+  }
+  $('minus').onclick = () => changeLimit(-LIMIT_STEP);
+  $('plus').onclick  = () => changeLimit(+LIMIT_STEP);
+
+  // ---------- Einstellungen ----------
+  function openSettings(){
+    $('sHost').value = cfg.host; $('sPort').value = cfg.port; $('sUser').value = cfg.user;
+    $('sPass').value = cfg.pass; $('sPrefix').value = cfg.prefix;
+    $('sThr').value = state && state.thr != null ? state.thr : '';
+    $('sKey').value = cfg.key || ''; $('oUrl').value = cfg.otaUrl || '';
+    $('sheet').classList.add('open');
+  }
+  function closeSettings(){ $('sheet').classList.remove('open'); }
+  $('openSettings').onclick = openSettings;
+  $('sBack').onclick = closeSettings;
+  $('sCancel').onclick = closeSettings;
+  $('sSave').onclick = () => {
+    const next = { host: $('sHost').value.trim().replace(/^wss?:\/\//, '').replace(/[:/].*$/, ''),
+                   port: $('sPort').value.trim() || '8084', user: $('sUser').value.trim(),
+                   pass: $('sPass').value, prefix: $('sPrefix').value.trim() || 'sauna',
+                   key: $('sKey').value, otaUrl: $('oUrl').value.trim() };
+    const brokerKeys = ['host','port','user','pass','prefix'];
+    const changed = brokerKeys.some(k => next[k] !== cfg[k]);
+    const thr = parseInt($('sThr').value, 10);
+    if (!isNaN(thr) && thr >= 0 && thr <= 4000 && (!state || thr !== state.thr) && !changed) {
+      if (send('set/thr', thr)) addLog('Lichtsensor-Schwelle auf ' + thr + ' gesetzt');
+    }
+    cfg = next; save(); closeSettings();
+    if (changed) { state = null; online = null; connect(); }
+  };
+  $('updLink').addEventListener('click', e => { if (!state || !state.ip) { e.preventDefault(); addLog('IP des ESP32 noch unbekannt', true); closeSettings(); } });
+
+  // ---------- WLAN des ESP32 ----------
+  function showNets(msg){
+    let list; try { list = JSON.parse(msg); } catch(e){ return; }
+    const box = $('nets'); box.textContent = '';
+    if (!list.length) { box.textContent = 'Keine Netze gefunden'; return; }
+    list.sort((a, b) => b.r - a.r).forEach(n => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'net';
+      const name = document.createElement('span'); name.textContent = n.s + (n.e ? '' : ' (offen)');
+      const sig = document.createElement('span'); sig.textContent = n.r + ' dBm';
+      b.append(name, sig);
+      b.onclick = () => { $('wSsid').value = n.s; $('wPass').value = ''; $('wPass').focus(); };
+      box.append(b);
+    });
+    $('scanBtn').disabled = false;
+  }
+  $('scanBtn').onclick = () => {
+    if (send('cmd', 'scan')) { $('nets').textContent = 'Suche läuft …'; }
+  };
+  document.querySelectorAll('[data-eye]').forEach(b => b.onclick = () => {
+    const i = $(b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password';
+  });
+
+  // Zweimal tippen zum Bestätigen
+  function confirmTap(btn, label, action){
+    let armed = false, timer = 0;
+    btn.onclick = () => {
+      if (!armed) { armed = true; btn.textContent = 'Wirklich? Nochmal tippen'; timer = setTimeout(() => { armed = false; btn.textContent = label; }, 4000); return; }
+      clearTimeout(timer); armed = false; btn.textContent = label; action();
+    };
+  }
+  confirmTap($('wifiBtn'), 'WLAN wechseln', () => {
+    const ssid = $('wSsid').value.trim(), pass = $('wPass').value, key = $('sKey').value;
+    if (!ssid) { $('wifiStatus').textContent = 'Bitte WLAN-Namen eingeben'; return; }
+    if (pass && pass.length < 8) { $('wifiStatus').textContent = 'WLAN-Passwörter haben mindestens 8 Zeichen'; return; }
+    if (!key) { $('wifiStatus').textContent = 'Bitte Geräte-Passwort eintragen'; return; }
+    cfg.key = key; save();
+    if (send('set/wifi', JSON.stringify({ ssid, pass, key }))) {
+      $('wifiStatus').textContent = 'Gesendet – ESP32 testet „' + ssid + '“ …';
+      $('wPass').value = '';
+    }
+  });
+  confirmTap($('otaBtn'), 'Fern-Update starten', () => {
+    const url = $('oUrl').value.trim(), key = $('sKey').value;
+    if (!/^https:\/\//.test(url)) { $('otaStatus').textContent = 'Adresse muss mit https:// beginnen'; return; }
+    if (!key) { $('otaStatus').textContent = 'Bitte Geräte-Passwort eintragen'; return; }
+    cfg.key = key; cfg.otaUrl = url; save();
+    if (send('set/ota', JSON.stringify({ url, key }))) $('otaStatus').textContent = 'Gesendet – ESP32 lädt die Firmware …';
+  });
+
+  setInterval(render, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) send('cmd', 'ping', true); });
+  connect();
+})();
+</script>
+</body>
+</html>
