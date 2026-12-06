@@ -159,7 +159,7 @@
 
     <section class="card" style="gap:14px">
       <h2>Broker (EMQX)</h2>
-      <label>Adresse<input id="sHost" placeholder="xxxxxxxx.ala.eu-central-1.emqxsl.com" autocomplete="off" autocapitalize="off"></label>
+      <label>Adresse<input id="sHost" placeholder="c4b17aa1.aka.eu-central-1.emqxsl.com" autocomplete="off" autocapitalize="off"></label>
       <div class="grid">
         <label>Port<input id="sPort" inputmode="numeric" placeholder="8084"></label>
         <label>Topic-Präfix<input id="sPrefix" placeholder="sauna" autocapitalize="off"></label>
@@ -225,7 +225,7 @@
   const KEY = 'sauna-mqtt-v1';
   const HOLD_MS = 1000, PENDING_TIMEOUT = 20000, STALE_MS = 90000;
   const LIMIT_MIN = 15, LIMIT_MAX = 360, LIMIT_STEP = 15;
-  const DEF = {host:'',port:'8084',user:'',pass:'',prefix:'sauna',key:'',otaUrl:''};
+  const DEF = {host:'c4b17aa1.aka.eu-central-1.emqxsl.com',port:'8084',user:'',pass:'',prefix:'sauna',key:'',otaUrl:''};
 
   // Zugangsdaten aus dem QR-Code-Link übernehmen (…/sauna/#s=…), danach aus der Adresse entfernen
   const fromLink = (() => {
@@ -243,7 +243,7 @@
   let client = null, state = null, stateAt = 0, online = null;
   let pending = null, pendingTimer = null, limitDraft = null, limitTimer = null;
 
-  function load(){ try { return Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ return Object.assign({}, DEF); } }
+  function load(){ let c; try { c = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ c = Object.assign({}, DEF); } if (!c.host) c.host = DEF.host; return c; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e){} }
   const T = s => (cfg.prefix || 'sauna') + '/' + s;
 
