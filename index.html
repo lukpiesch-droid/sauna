@@ -280,6 +280,7 @@
       if (topic === T('event'))  {
         const bad = /ALARM|Hinweis|Fehler|fehlgeschlagen|abgelehnt|nicht|ungültig/i.test(msg);
         addLog(msg, bad);
+        if (/ignoriert/.test(msg) && pending !== null) clearPending();
         if (/WLAN/.test(msg)) $('wifiStatus').textContent = msg;
         if (/Update/.test(msg)) $('otaStatus').textContent = msg;
         return;
