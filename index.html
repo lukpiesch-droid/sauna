@@ -188,6 +188,15 @@
     </section>
 
     <section class="card" style="gap:14px">
+      <h2>Temperatur-Korrektur</h2>
+      <div class="small" id="tInfo">Fühler misst: –</div>
+      <label>Echte Temperatur (°C), z. B. von deinem Thermometer<input id="tReal" inputmode="decimal" placeholder="z. B. 20,5" autocomplete="off"></label>
+      <button class="btn out" id="tApply" type="button">Korrektur übernehmen</button>
+      <button class="btn ghost" id="tReset" type="button">Korrektur zurücksetzen</button>
+      <div class="status" id="tStatus"></div>
+    </section>
+
+    <section class="card" style="gap:14px">
       <h2>WLAN des ESP32</h2>
       <div class="small" id="wifiNow">Verbunden mit: –</div>
       <button class="btn out" id="scanBtn" type="button">
@@ -283,6 +292,7 @@
         if (/ignoriert/.test(msg) && pending !== null) clearPending();
         if (/WLAN/.test(msg)) $('wifiStatus').textContent = msg;
         if (/Update/.test(msg)) $('otaStatus').textContent = msg;
+        if (/Temperatur-Korrektur/.test(msg)) $('tStatus').textContent = msg;
         return;
       }
       if (topic === T('wifi/scan')) { showNets(msg); return; }
@@ -349,6 +359,12 @@
       $('offAt').textContent = 'schaltet um ' + fmtClock(state.since + lim * 60) + ' ab';
     } else { $('limitBar').style.width = '0'; $('offAt').textContent = 'nach dem Einschalten'; }
 
+    const fmtT = v => v.toFixed(1).replace('.', ',') + ' °C';
+    if (typeof state.toff === 'number') {
+      $('tInfo').textContent = 'Fühler misst: ' + (typeof state.traw === 'number' ? fmtT(state.traw) : '–') + ' · Korrektur: ' + (state.toff >= 0 ? '+' : '') + state.toff.toFixed(1).replace('.', ',') + ' °C · Anzeige: ' + (typeof state.temp === 'number' ? fmtT(state.temp) : '–');
+    } else {
+      $('tInfo').textContent = 'Braucht Firmware 3.2 auf dem ESP32.';
+    }
     $('wifiNow').textContent = 'Verbunden mit: ' + (state.ssid || '–') + ' · ' + state.rssi + ' dBm · Firmware ' + (state.fw || '?');
     if (state.ip) {
       $('updLink').href = 'http://' + state.ip + '/update';
@@ -456,6 +472,18 @@
   document.querySelectorAll('[data-eye]').forEach(b => b.onclick = () => {
     const i = $(b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password';
   });
+
+  // Temperatur-Korrektur
+  $('tApply').onclick = () => {
+    const real = parseFloat($('tReal').value.replace(',', '.'));
+    if (!state || typeof state.toff !== 'number') { $('tStatus').textContent = 'Braucht Firmware 3.2 auf dem ESP32'; return; }
+    if (isNaN(real)) { $('tStatus').textContent = 'Bitte echte Temperatur eingeben'; return; }
+    if (typeof state.traw !== 'number') { $('tStatus').textContent = 'Kein Messwert vom Fühler'; return; }
+    const off = Math.round((real - state.traw) * 10) / 10;
+    if (off < -15 || off > 15) { $('tStatus').textContent = 'Abweichung über 15 °C – bitte Fühler prüfen'; return; }
+    if (send('set/toff', off)) { $('tStatus').textContent = 'Gesendet: Korrektur ' + (off >= 0 ? '+' : '') + String(off).replace('.', ',') + ' °C'; $('tReal').value = ''; }
+  };
+  $('tReset').onclick = () => { if (send('set/toff', 0)) $('tStatus').textContent = 'Korrektur wird zurückgesetzt …'; };
 
   // Zweimal tippen zum Bestätigen
   function confirmTap(btn, label, action){
