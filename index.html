@@ -122,6 +122,21 @@
     <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--ember)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/><path d="M12 9v7"/></svg>
   </section>
 
+  <section class="card" id="sollCard">
+    <div class="row" style="align-items:baseline">
+      <span style="font-size:14px;font-weight:600">Solltemperatur</span>
+      <span class="k" id="regInfo">–</span>
+    </div>
+    <div class="row">
+      <button class="step" id="sMinus" aria-label="1 Grad weniger">−</button>
+      <div style="text-align:center">
+        <div class="disp" style="font-size:34px;font-weight:700;line-height:1" id="soll">–</div>
+        <div class="k" style="margin-top:4px">°C</div>
+      </div>
+      <button class="step" id="sPlus" aria-label="1 Grad mehr">+</button>
+    </div>
+  </section>
+
   <section class="grid">
     <div class="tile"><div class="k">Ein seit</div><div class="big disp" id="since">–</div></div>
     <div class="tile"><div class="k">Laufzeit</div><div class="big disp" id="runtime">–</div></div>
@@ -185,6 +200,15 @@
         <div class="pw"><input id="sKey" type="password" autocomplete="off"><button type="button" data-eye="sKey" aria-label="Passwort zeigen"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
       </label>
       <div class="small">Nötig für WLAN-Wechsel und Fern-Update. Bleibt nur auf diesem Gerät.</div>
+    </section>
+
+    <section class="card" style="gap:14px">
+      <h2>Temperaturregelung</h2>
+      <div class="small">Heizt bis zur Solltemperatur, schaltet dann die Heizung aus und bei Abkühlung um den eingestellten Wert wieder ein. Ohne Temperaturfühler läuft die Sauna wie bisher bis Auto-Aus.</div>
+      <button class="btn out" id="regBtn" type="button">Regelung: –</button>
+      <label>Wieder einschalten, wenn so viele °C unter Soll<input id="hystIn" inputmode="decimal" placeholder="4"></label>
+      <button class="btn out" id="hystBtn" type="button">Wert übernehmen</button>
+      <div class="status" id="regStatus"></div>
     </section>
 
     <section class="card" style="gap:14px">
@@ -266,7 +290,7 @@
   let cfg = load();
   if (fromLink) { ['host','port','user','pass','prefix','key'].forEach(k => { if (fromLink[k] != null) cfg[k] = String(fromLink[k]); }); save(); }
   let client = null, state = null, stateAt = 0, online = null;
-  let pending = null, pendingTimer = null, limitDraft = null, limitTimer = null;
+  let pending = null, pendingTimer = null, limitDraft = null, limitTimer = null, sollDraft = null, sollTimer = null;
 
   function load(){ let c; try { c = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){ c = Object.assign({}, DEF); } if (!c.host) c.host = DEF.host; return c; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e){} }
@@ -301,6 +325,7 @@
         if (/Update/.test(msg)) $('otaStatus').textContent = msg;
         if (/Temperatur-Korrektur/.test(msg)) $('tStatus').textContent = msg;
         if (/Anzeige/.test(msg)) $('flipStatus').textContent = msg;
+        if (/Regelung|Solltemperatur/.test(msg)) $('regStatus').textContent = msg;
         return;
       }
       if (topic === T('wifi/scan')) { showNets(msg); return; }
@@ -308,6 +333,7 @@
         try { state = JSON.parse(msg); stateAt = Date.now(); } catch(e){ return; }
         if (pending !== null && state.on === pending) clearPending();
         if (limitDraft !== null && state.limit === limitDraft) limitDraft = null;
+        if (sollDraft !== null && state.soll === sollDraft) sollDraft = null;
         render();
       }
     });
@@ -368,6 +394,20 @@
     } else { $('limitBar').style.width = '0'; $('offAt').textContent = 'nach dem Einschalten'; }
 
     const fmtT = v => v.toFixed(1).replace('.', ',') + ' °C';
+    if (typeof state.soll === 'number') {
+      const soll = sollDraft ?? state.soll;
+      $('soll').textContent = soll;
+      const back = String(soll - state.hyst).replace('.', ',');
+      $('regInfo').textContent = !state.reg ? 'Regelung aus'
+        : typeof state.temp !== 'number' ? 'kein Fühler – Regelung pausiert'
+        : !state.on ? 'regelt nach EIN'
+        : state.heat ? 'heizt auf ' + soll + ' °C'
+        : 'gehalten – wieder ein bei ' + back + ' °C';
+      $('regBtn').textContent = 'Regelung: ' + (state.reg ? 'AN – antippen zum Ausschalten' : 'AUS – antippen zum Einschalten');
+      if (document.activeElement !== $('hystIn')) $('hystIn').placeholder = String(state.hyst).replace('.', ',');
+    } else {
+      $('regInfo').textContent = 'braucht Firmware 3.5';
+    }
     if (typeof state.toff === 'number') {
       $('tInfo').textContent = 'Fühler misst: ' + (typeof state.traw === 'number' ? fmtT(state.traw) : '–') + ' · Korrektur: ' + (state.toff >= 0 ? '+' : '') + state.toff.toFixed(1).replace('.', ',') + ' °C · Anzeige: ' + (typeof state.temp === 'number' ? fmtT(state.temp) : '–');
     } else {
@@ -521,6 +561,26 @@
   });
 
   confirmTap($('flipBtn'), 'Anzeige EIN/AUS umdrehen', () => { if (send('cmd', 'flip')) $('flipStatus').textContent = 'Gesendet …'; });
+
+  // Solltemperatur und Regelung
+  function changeSoll(d){
+    if (!state || typeof state.soll !== 'number') return;
+    sollDraft = Math.max(30, Math.min(110, (sollDraft ?? state.soll) + d));
+    render();
+    clearTimeout(sollTimer);
+    sollTimer = setTimeout(() => { if (send('set/soll', sollDraft)) addLog('Solltemperatur auf ' + sollDraft + ' °C gesetzt'); }, 800);
+  }
+  $('sMinus').onclick = () => changeSoll(-1);
+  $('sPlus').onclick  = () => changeSoll(+1);
+  $('regBtn').onclick = () => {
+    if (!state || typeof state.reg !== 'boolean') { $('regStatus').textContent = 'Braucht Firmware 3.5'; return; }
+    if (send('set/reg', state.reg ? '0' : '1')) $('regStatus').textContent = 'Gesendet …';
+  };
+  $('hystBtn').onclick = () => {
+    const v = parseFloat($('hystIn').value.replace(',', '.'));
+    if (isNaN(v) || v < 1 || v > 20) { $('regStatus').textContent = 'Bitte einen Wert zwischen 1 und 20 eingeben'; return; }
+    if (send('set/hyst', v)) { $('regStatus').textContent = 'Gesendet …'; $('hystIn').value = ''; }
+  };
 
   setInterval(render, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) send('cmd', 'ping', true); });
