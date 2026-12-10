@@ -188,6 +188,13 @@
     </section>
 
     <section class="card" style="gap:14px">
+      <h2>Schaltzustand</h2>
+      <div class="small">Zeigt die App EIN, obwohl die Sauna aus ist (oder umgekehrt)? Hier die Anzeige umdrehen – es wird dabei <b>kein</b> Impuls gesendet.</div>
+      <button class="btn out" id="flipBtn" type="button">Anzeige EIN/AUS umdrehen</button>
+      <div class="status" id="flipStatus"></div>
+    </section>
+
+    <section class="card" style="gap:14px">
       <h2>Temperatur-Korrektur</h2>
       <div class="small" id="tInfo">Fühler misst: –</div>
       <label>Echte Temperatur (°C), z. B. von deinem Thermometer<input id="tReal" inputmode="decimal" placeholder="z. B. 20,5" autocomplete="off"></label>
@@ -293,6 +300,7 @@
         if (/WLAN/.test(msg)) $('wifiStatus').textContent = msg;
         if (/Update/.test(msg)) $('otaStatus').textContent = msg;
         if (/Temperatur-Korrektur/.test(msg)) $('tStatus').textContent = msg;
+        if (/Anzeige/.test(msg)) $('flipStatus').textContent = msg;
         return;
       }
       if (topic === T('wifi/scan')) { showNets(msg); return; }
@@ -511,6 +519,8 @@
     cfg.key = key; cfg.otaUrl = url; save();
     if (send('set/ota', JSON.stringify({ url, key }))) $('otaStatus').textContent = 'Gesendet – ESP32 lädt die Firmware …';
   });
+
+  confirmTap($('flipBtn'), 'Anzeige EIN/AUS umdrehen', () => { if (send('cmd', 'flip')) $('flipStatus').textContent = 'Gesendet …'; });
 
   setInterval(render, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) send('cmd', 'ping', true); });
