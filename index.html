@@ -228,6 +228,11 @@
     </section>
 
     <section class="card" style="gap:14px">
+      <h2>Verbindung</h2>
+      <div class="small" id="connInfo">Braucht Firmware 3.9 auf dem ESP32.</div>
+    </section>
+
+    <section class="card" style="gap:14px">
       <h2>WLAN des ESP32</h2>
       <div class="small" id="wifiNow">Verbunden mit: –</div>
       <button class="btn out" id="scanBtn" type="button">
@@ -412,6 +417,18 @@
       $('tInfo').textContent = 'Fühler misst: ' + (typeof state.traw === 'number' ? fmtT(state.traw) : '–') + ' · Korrektur: ' + (state.toff >= 0 ? '+' : '') + state.toff.toFixed(1).replace('.', ',') + ' °C · Anzeige: ' + (typeof state.temp === 'number' ? fmtT(state.temp) : '–');
     } else {
       $('tInfo').textContent = 'Braucht Firmware 3.2 auf dem ESP32.';
+    }
+    if (typeof state.wdrop === 'number') {
+      const dur = s => s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round((s % 3600) / 60) + ' min';
+      const q = state.rssi >= -60 ? 'sehr gut' : state.rssi >= -70 ? 'gut' : state.rssi >= -80 ? 'schwach' : 'sehr schwach';
+      const lines = [
+        'Läuft seit: ' + dur(state.uptime || 0) + ' · Neustarts gesamt: ' + state.boots,
+        'Letzter Neustart: ' + (state.rst || '–'),
+        'Abbrüche seit Neustart: WLAN ' + state.wdrop + ' · Broker ' + state.mdrop,
+        'Letzter Ausfall: ' + (state.lago >= 0 ? (state.lkind === 'wlan' ? 'WLAN' : 'Broker') + ' ' + dur(state.lout) + ' weg, vor ' + dur(state.lago) : 'keiner'),
+        'Signal: ' + state.rssi + ' dBm (' + q + ')'
+      ];
+      $('connInfo').innerHTML = lines.map(l => l.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>');
     }
     $('wifiNow').textContent = 'Verbunden mit: ' + (state.ssid || '–') + ' · ' + state.rssi + ' dBm · Firmware ' + (state.fw || '?');
     if (state.ip) {
