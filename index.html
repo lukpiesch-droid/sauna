@@ -68,7 +68,7 @@
   h2{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.6px}
   #log{list-style:none;margin:0;padding:0}
   #log li{display:flex;gap:12px;font-size:14px;padding:9px 0;border-bottom:1px solid #241F1B}
-  #log li span{color:var(--muted);min-width:42px;font-variant-numeric:tabular-nums}
+  #log li span{color:var(--muted);min-width:42px;flex:none;font-variant-numeric:tabular-nums}
   #log li.warn{color:#FF8A7A}
 
   /* Einstellungen */
@@ -166,7 +166,7 @@
   </section>
 
   <section>
-    <h2>Ereignisse</h2>
+    <h2>Ereignisse · letzte 10</h2>
     <ul id="log"></ul>
   </section>
 </main>
@@ -311,7 +311,7 @@
       clientId: 'sauna-web-' + Math.random().toString(16).slice(2, 10),
       reconnectPeriod: 4000, connectTimeout: 10000, clean: true
     });
-    client.on('connect', () => { client.subscribe([T('state'), T('status'), T('event'), T('wifi/scan')], { qos: 1 }); send('cmd', 'ping', true); render(); });
+    client.on('connect', () => { client.subscribe([T('state'), T('status'), T('event'), T('events'), T('wifi/scan')], { qos: 1 }); send('cmd', 'ping', true); render(); });
     client.on('reconnect', () => setConn('Verbinde neu …', 'warn'));
     client.on('offline', () => setConn('Keine Verbindung zum Broker', 'bad'));
     client.on('error', err => {
@@ -322,9 +322,10 @@
     client.on('message', (topic, buf) => {
       const msg = buf.toString();
       if (topic === T('status')) { online = msg === 'online'; render(); return; }
+      if (topic === T('events')) { showHistory(msg); return; }
       if (topic === T('event'))  {
-        const bad = /ALARM|Hinweis|Fehler|fehlgeschlagen|abgelehnt|nicht|ungültig/i.test(msg);
-        addLog(msg, bad);
+        const bad = BAD.test(msg);
+        if (!haveHist) addLog(msg, bad);
         if (/ignoriert/.test(msg) && pending !== null) clearPending();
         if (/WLAN/.test(msg)) $('wifiStatus').textContent = msg;
         if (/Update/.test(msg)) $('otaStatus').textContent = msg;
@@ -435,6 +436,29 @@
       $('updLink').href = 'http://' + state.ip + '/update';
       $('updInfo').textContent = 'http://' + state.ip + '/update · Firmware ' + (state.fw || '?') + ' · nur im selben WLAN';
     }
+  }
+
+  // Verlauf der letzten 10 Ereignisse vom ESP32 (bleibt dort auch nach einem Neustart erhalten)
+  const BAD = /ALARM|Hinweis|Fehler|fehlgeschlagen|abgelehnt|nicht|ungültig|weg|Neustart|Selbstheilung/i;
+  let haveHist = false;
+  function showHistory(msg){
+    let list; try { list = JSON.parse(msg); } catch(e){ return; }
+    if (!Array.isArray(list)) return;
+    haveHist = true;
+    const ul = $('log'); ul.textContent = '';
+    const today = new Date().toDateString();
+    list.forEach(ev => {
+      const li = document.createElement('li');
+      if (BAD.test(ev.m || '')) li.className = 'warn';
+      const t = document.createElement('span');
+      if (ev.t > 0) {
+        const d = new Date(ev.t * 1000);
+        const hm = d.toLocaleTimeString('de-DE', {hour:'2-digit', minute:'2-digit'});
+        t.textContent = d.toDateString() === today ? hm : d.toLocaleDateString('de-DE', {day:'2-digit', month:'2-digit'}) + ' ' + hm;
+      } else t.textContent = '–';
+      li.append(t, document.createTextNode(ev.m || ''));
+      ul.append(li);
+    });
   }
 
   function addLog(text, warn){
