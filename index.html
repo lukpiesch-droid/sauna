@@ -70,6 +70,11 @@
   #log li{display:flex;gap:12px;font-size:14px;padding:9px 0;border-bottom:1px solid #241F1B}
   #log li span{color:var(--muted);min-width:42px;flex:none;font-variant-numeric:tabular-nums}
   #log li.warn{color:#FF8A7A}
+  #plog{list-style:none;margin:0;padding:0}
+  #plog li{display:flex;gap:12px;font-size:13px;padding:9px 0;border-bottom:1px solid #241F1B;line-height:1.4}
+  #plog li span{color:var(--muted);min-width:118px;flex:none;font-variant-numeric:tabular-nums}
+  #plog li.warn{color:#FF8A7A}
+  .btn.out.on{border-color:var(--ember);color:var(--ember)}
 
   /* Einstellungen */
   .sheet{position:fixed;inset:0;background:var(--bg);overflow-y:auto;display:none;z-index:10}
@@ -230,6 +235,7 @@
     <section class="card" style="gap:14px">
       <h2>Verbindung</h2>
       <div class="small" id="connInfo">Braucht Firmware 3.9 auf dem ESP32.</div>
+      <button class="btn out" id="openLog" type="button">Protokoll öffnen · letzte 200</button>
     </section>
 
     <section class="card" style="gap:14px">
@@ -273,6 +279,29 @@
   </div>
 </div>
 
+<div class="sheet" id="logSheet" role="dialog" aria-label="Protokoll">
+  <div class="wrap">
+    <header style="justify-content:flex-start;gap:12px">
+      <button class="iconbtn" id="logBack" aria-label="Zurück">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <h1 class="disp">Protokoll</h1>
+    </header>
+    <section class="card" style="gap:12px">
+      <div class="grid">
+        <button class="btn out" id="logAll" type="button">Alle</button>
+        <button class="btn out" id="logConn" type="button">Nur Verbindung</button>
+      </div>
+      <div class="small" id="logInfo">Lädt …</div>
+      <div class="grid">
+        <button class="btn out" id="logReload" type="button">Neu laden</button>
+        <button class="btn out" id="logCopy" type="button">Als Text kopieren</button>
+      </div>
+    </section>
+    <ul id="plog"></ul>
+  </div>
+</div>
+
 <script>
 (() => {
   const $ = id => document.getElementById(id);
@@ -311,7 +340,7 @@
       clientId: 'sauna-web-' + Math.random().toString(16).slice(2, 10),
       reconnectPeriod: 4000, connectTimeout: 10000, clean: true
     });
-    client.on('connect', () => { client.subscribe([T('state'), T('status'), T('event'), T('events'), T('wifi/scan')], { qos: 1 }); send('cmd', 'ping', true); render(); });
+    client.on('connect', () => { client.subscribe([T('state'), T('status'), T('event'), T('events'), T('log'), T('wifi/scan')], { qos: 1 }); send('cmd', 'ping', true); render(); });
     client.on('reconnect', () => setConn('Verbinde neu …', 'warn'));
     client.on('offline', () => setConn('Keine Verbindung zum Broker', 'bad'));
     client.on('error', err => {
@@ -323,6 +352,7 @@
       const msg = buf.toString();
       if (topic === T('status')) { online = msg === 'online'; render(); return; }
       if (topic === T('events')) { showHistory(msg); return; }
+      if (topic === T('log')) { onLogPart(msg); return; }
       if (topic === T('event'))  {
         const bad = BAD.test(msg);
         if (!haveHist) addLog(msg, bad);
@@ -460,6 +490,55 @@
       ul.append(li);
     });
   }
+
+  // ---------- Protokoll (letzte 200 Meldungen, vom ESP32 gespeichert) ----------
+  let plog = [], plogFilter = 'all', plogTimer = null;
+  const CONN = /Broker|WLAN|Neustart|Selbstheilung|Hotspot|Verbindung/i;
+  function fmtTs(t){
+    if (!(t > 0)) return '–';
+    const d = new Date(t * 1000), p = n => String(n).padStart(2, '0');
+    return p(d.getDate()) + '.' + p(d.getMonth() + 1) + '. ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  function renderPlog(){
+    const ul = $('plog'); ul.textContent = '';
+    const list = plogFilter === 'conn' ? plog.filter(e => CONN.test(e[1])) : plog;
+    list.forEach(e => {
+      const li = document.createElement('li');
+      if (BAD.test(e[1])) li.className = 'warn';
+      const t = document.createElement('span'); t.textContent = fmtTs(e[0]);
+      li.append(t, document.createTextNode(e[1]));
+      ul.append(li);
+    });
+    const nb = plog.filter(e => /^Broker weg/.test(e[1])).length;
+    $('logInfo').textContent = plog.length + ' Meldungen gespeichert' + (plogFilter === 'conn' ? ' · ' + list.length + ' zur Verbindung' : '') + ' · davon ' + nb + ' Broker-Ausfälle';
+    $('logAll').classList.toggle('on', plogFilter === 'all');
+    $('logConn').classList.toggle('on', plogFilter === 'conn');
+  }
+  function onLogPart(msg){
+    let o; try { o = JSON.parse(msg); } catch(e){ return; }
+    if (o.part === 0) plog = [];
+    (o.l || []).forEach(e => plog.push(e));
+    if (o.last) { clearTimeout(plogTimer); renderPlog(); }
+    else $('logInfo').textContent = 'Lädt … ' + plog.length;
+  }
+  function loadPlog(){
+    if (!send('cmd', 'log', true)) { $('logInfo').textContent = 'Nicht verbunden'; return; }
+    $('logInfo').textContent = 'Lädt …';
+    clearTimeout(plogTimer);
+    plogTimer = setTimeout(() => { if (!plog.length) $('logInfo').textContent = 'Keine Antwort – braucht Firmware 4.3 auf dem ESP32.'; }, 8000);
+  }
+  $('openLog').onclick = () => { $('logSheet').classList.add('open'); renderPlog(); loadPlog(); };
+  $('logBack').onclick = () => $('logSheet').classList.remove('open');
+  $('logReload').onclick = loadPlog;
+  $('logAll').onclick = () => { plogFilter = 'all'; renderPlog(); };
+  $('logConn').onclick = () => { plogFilter = 'conn'; renderPlog(); };
+  $('logCopy').onclick = async () => {
+    const list = plogFilter === 'conn' ? plog.filter(e => CONN.test(e[1])) : plog;
+    const txt = list.map(e => fmtTs(e[0]) + '  ' + e[1]).join('\n');
+    try { await navigator.clipboard.writeText(txt); $('logCopy').textContent = 'Kopiert ✓'; }
+    catch(e){ $('logCopy').textContent = 'Kopieren nicht möglich'; }
+    setTimeout(() => $('logCopy').textContent = 'Als Text kopieren', 2000);
+  };
 
   function addLog(text, warn){
     const li = document.createElement('li');
